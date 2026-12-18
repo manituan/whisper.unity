@@ -115,28 +115,34 @@ namespace Whisper
 
                 var userData = new WhisperUserData(this, param);
                 var gch = GCHandle.Alloc(userData);
-                var nativeParams = param.NativeParams;
-                
-                // add callback (if no custom callback set)
-                if (nativeParams.new_segment_callback == null &&
-                    nativeParams.new_segment_callback_user_data == IntPtr.Zero)
+                try
                 {
-                    nativeParams.new_segment_callback = NewSegmentCallbackStatic;
-                    nativeParams.new_segment_callback_user_data = GCHandle.ToIntPtr(gch);
-                }
-                
-                if (nativeParams.progress_callback == null &&
-                    nativeParams.progress_callback_user_data == IntPtr.Zero)
-                {
-                    nativeParams.progress_callback = ProgressCallbackStatic;
-                    nativeParams.progress_callback_user_data = GCHandle.ToIntPtr(gch);
-                }
+                    var nativeParams = param.NativeParams;
 
-                // start inference
-                if (!InferenceWhisper(readySamples, nativeParams))
-                    return null;
-            
-                gch.Free();
+                    // add callback (if no custom callback set)
+                    if (nativeParams.new_segment_callback == null &&
+                        nativeParams.new_segment_callback_user_data == IntPtr.Zero)
+                    {
+                        nativeParams.new_segment_callback = NewSegmentCallbackStatic;
+                        nativeParams.new_segment_callback_user_data = GCHandle.ToIntPtr(gch);
+                    }
+
+                    if (nativeParams.progress_callback == null &&
+                        nativeParams.progress_callback_user_data == IntPtr.Zero)
+                    {
+                        nativeParams.progress_callback = ProgressCallbackStatic;
+                        nativeParams.progress_callback_user_data = GCHandle.ToIntPtr(gch);
+                    }
+
+                    // start inference
+                    if (!InferenceWhisper(readySamples, nativeParams))
+                        return null;
+                }
+                finally
+                {
+                    // freed on every path: an aborted or failed inference returned above without freeing it before
+                    gch.Free();
+                }
 
                 LogUtils.Verbose("Trying to get number of text segments...");
                 var n = WhisperNative.whisper_full_n_segments(_whisperCtx);
@@ -181,6 +187,13 @@ namespace Whisper
                 var code = WhisperNative.whisper_full(_whisperCtx, param, samplesPtr, samples.Length);
                 if (code != 0)
                 {
+                    // An aborted run also ends with a code; the caller asked for it, so it is no error.
+                    if (WasAborted(param))
+                    {
+                        LogUtils.Log($"Whisper inference aborted after {sw.ElapsedMilliseconds} ms.");
+                        return false;
+                    }
+
                     LogUtils.Error($"Whisper failed to process data! Error code: {code}.");
                     return false;
                 }
@@ -188,6 +201,12 @@ namespace Whisper
 
             LogUtils.Log($"Whisper inference finished, total time: {sw.ElapsedMilliseconds} ms.");
             return true;
+        }
+
+        // Asks the caller's abort callback again after a failed run: an abort, once asked, keeps answering yes.
+        private static bool WasAborted(WhisperNativeParams param)
+        {
+            return param.abort_callback != null && param.abort_callback(param.abort_callback_user_data) != 0;
         }
 
         [MonoPInvokeCallback(typeof(whisper_new_segment_callback))]

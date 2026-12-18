@@ -45,7 +45,15 @@ namespace Whisper.Native
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     public delegate void whisper_progress_callback(whisper_context_ptr ctx, whisper_state_ptr state,
         int progress, IntPtr user_data);
-    
+
+    /// <summary>
+    /// ggml's abort callback, asked before each computation of the encoder and the decoder: a non-zero answer stops
+    /// whisper_full, which then returns a non-zero code. It returns a byte, not a bool, because the C side reads a one-byte
+    /// bool and a managed bool marshals as four bytes.
+    /// </summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    public delegate byte whisper_abort_callback(IntPtr user_data);
+
     /// <summary>
     /// This is direct copy of C++ struct.
     /// Do not change or add any fields without changing it in whisper.cpp.
@@ -204,8 +212,8 @@ namespace Whisper.Native
         void* encoder_begin_callback_user_data;
 
         // called each time before ggml computation starts
-        void* abort_callback;
-        void* abort_callback_user_data;
+        public whisper_abort_callback abort_callback;
+        public IntPtr abort_callback_user_data;
 
         // called by each decoder to filter obtained logits
         void* logits_filter_callback;

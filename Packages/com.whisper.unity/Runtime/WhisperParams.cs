@@ -90,6 +90,8 @@ namespace Whisper
              _param.new_segment_callback_user_data = IntPtr.Zero;
              _param.progress_callback = null;
              _param.progress_callback_user_data = IntPtr.Zero;
+             _param.abort_callback = null;
+             _param.abort_callback_user_data = IntPtr.Zero;
          }
      
          ~WhisperParams()
@@ -355,6 +357,27 @@ namespace Whisper
          {
              get => _param.new_segment_callback_user_data;
              set => _param.new_segment_callback_user_data = value;
+         }
+
+         /// <summary>
+         /// Asked before each computation of the encoder and the decoder, from the inference thread: a non-zero answer stops
+         /// the running transcription, which then gives no result. Because of IL2CPP, this should be a static function marked
+         /// with MonoPInvokeCallback; it must be cheap and safe to call from another thread.
+         /// </summary>
+         public whisper_abort_callback AbortCallback
+         {
+             get => _param.abort_callback;
+             set => _param.abort_callback = value;
+         }
+
+         /// <summary>
+         /// Pointer to data that you want to pass as a parameter for <see cref="AbortCallback"/>.
+         /// It will be relayed from whisper code without any changes.
+         /// </summary>
+         public IntPtr AbortCallbackUserData
+         {
+             get => _param.abort_callback_user_data;
+             set => _param.abort_callback_user_data = value;
          }
 
          #endregion
